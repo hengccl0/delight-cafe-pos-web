@@ -11,17 +11,19 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .card { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
     .name { font-weight: 700; font-size: 14px; }
-    .price { color: #7c4d2b; margin: 4px 0 8px; font-weight: 600; }
+    .price { color: #7c4d2b; margin: 4px 0 8px; font-weight: 600; font-size: 13px; }
     button { width: 100%; border: 0; border-radius: 8px; padding: 10px; background: #3b2618; color: #fff; font-weight: 600; cursor: pointer; touch-action: manipulation; }
     button:active { opacity: 0.85; }
     .cart { margin-top: 16px; background: #fff; border-radius: 12px; padding: 14px; }
-    .row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; font-size: 14px; gap: 8px; }
-    .qty-btns { display: flex; gap: 6px; width: auto; }
-    .qty-btns button { width: auto; padding: 4px 10px; }
-    .total { font-weight: 700; border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-size: 14px; gap: 10px; }
+    .item-info { flex: 1; min-width: 0; }
+    .qty-btns { display: flex; gap: 6px; flex-shrink: 0; }
+    .qty-btns button { width: auto; min-width: 34px; padding: 6px 10px; }
+    .total { font-weight: 700; border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px; align-items: flex-start; }
+    .sub-khr { display: block; font-size: 12px; color: #7c4d2b; font-weight: 600; text-align: right; }
     .submit { background: #1e7e34; margin-top: 10px; }
     .clear { background: #c0392b; margin-top: 8px; }
-    .msg { margin-top: 10px; font-size: 13px; color: #7c4d2b; min-height: 18px; }
+    .msg { margin-top: 10px; font-size: 13px; color: #7c4d2b; min-height: 18px; white-space: pre-line; }
   </style>
 </head>
 <body>
@@ -30,12 +32,21 @@
   <div class="cart">
     <strong>វិក្កយបត្របណ្ដោះអាសន្ន</strong>
     <div id="items"></div>
-    <div class="row total"><span>សរុប</span><span id="total">$0.00</span></div>
-    <button class="submit" id="submit-btn">បញ្ជូនការកុម្ម៉ង់</button>
+    <div class="row total">
+      <span>សរុប</span>
+      <div>
+        <span id="total-usd">$0.00</span>
+        <span class="sub-khr" id="total-khr">0 ៛</span>
+      </div>
+    </div>
+    <button class="submit" id="submit-btn">បញ្ជូនការកុម្ម៉ង់ទៅ Telegram</button>
     <button class="clear" id="clear-btn">សម្អាតការកុម្ម៉ង់</button>
     <div class="msg" id="msg"></div>
   </div>
   <script>
+    const RATE = 4100; // អត្រាប្ដូរប្រាក់ (កែបានតាមហាង)
+    const WEBHOOK_URL = ""; // ដាក់ Google Apps Script Web App URL នៅទីនេះ (បើមាន)
+
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
@@ -51,6 +62,10 @@
       { id: 6, name: "នំឃុកឃី", price: 1.50 }
     ];
     const cart = {};
+
+    function formatKHR(usd) {
+      return Math.round(usd * RATE).toLocaleString("en-US") + " ៛";
+    }
 
     function setMsg(text) {
       document.getElementById("msg").textContent = text;
@@ -88,7 +103,7 @@
 
         const price = document.createElement("div");
         price.className = "price";
-        price.textContent = "$" + p.price.toFixed(2);
+        price.textContent = "$" + p.price.toFixed(2) + " · " + formatKHR(p.price);
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -124,7 +139,8 @@
           row.className = "row";
 
           const label = document.createElement("span");
-          label.textContent = p.name + " × " + qty + " ($" + sub.toFixed(2) + ")";
+          label.className = "item-info";
+          label.textContent = p.name + " × " + qty + " ($" + sub.toFixed(2) + " · " + formatKHR(sub) + ")";
 
           const btns = document.createElement("div");
           btns.className = "qty-btns";
@@ -147,27 +163,58 @@
         });
       }
 
-      document.getElementById("total").textContent = "$" + total.toFixed(2);
+      document.getElementById("total-usd").textContent = "$" + total.toFixed(2);
+      document.getElementById("total-khr").textContent = formatKHR(total);
+    }
+
+    function buildReceiptText(orderItems, total) {
+      const lines = ["☕ *វិក្កយបត្រ — ឌីឡាយថ៍កាហ្វេ*"];
+      orderItems.forEach(function (item) {
+        const sub = item.price * item.qty;
+        lines.push("• " + item.name + " × " + item.qty + " = $" + sub.toFixed(2) + " (" + formatKHR(sub) + ")");
+      });
+      lines.push("━━━━━━━━━━━━━━");
+      lines.push("សរុប: *$" + total.toFixed(2)* + " (" + formatKHR(total) + ")");
+      return lines.join("\n");
     }
 
     document.getElementById("clear-btn").addEventListener("click", clearCart);
-    document.getElementById("submit-btn").addEventListener("click", function () {
+    document.getElementById("submit-btn").addEventListener("click", async function () {
       const entries = Object.entries(cart);
       if (entries.length === 0) {
         setMsg("សូមជ្រើសរើសមុខទំនិញជាមុនសិន");
         return;
       }
+
       const orderItems = entries.map(function ([id, qty]) {
         const p = products.find(function (x) { return x.id === Number(id); });
         return { id: p.id, name: p.name, qty: qty, price: p.price };
       });
       const total = orderItems.reduce(function (sum, item) { return sum + item.price * item.qty; }, 0);
-      const payload = JSON.stringify({ shop: "ឌីឡាយថ៍កាហ្វេ", items: orderItems, total: Number(total.toFixed(2)) });
+      const receiptText = buildReceiptText(orderItems, total);
+
+      if (WEBHOOK_URL) {
+        try {
+          setMsg("កំពុងបញ្ជូនវិក្កយបត្រ...");
+          const res = await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ shop: "ឌីឡាយថ៍កាហ្វេ", items: orderItems, total: Number(total.toFixed(2)), text: receiptText })
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          clearCart();
+          setMsg("បញ្ជូនវិក្កយបត្រចូល Telegram រួចរាល់!");
+          return;
+        } catch (err) {
+          setMsg("បញ្ជូនមិនបាន: " + err.message);
+          return;
+        }
+      }
 
       if (tg && typeof tg.sendData === "function" && tg.initDataUnsafe && tg.initDataUnsafe.user) {
-        tg.sendData(payload);
+        tg.sendData(JSON.stringify({ shop: "ឌីឡាយថ៍កាហ្វេ", items: orderItems, total: Number(total.toFixed(2)) }));
       } else {
-        setMsg("សរុប $" + total.toFixed(2) + " — (បើបើកតាម Direct Link ត្រូវមាន Bot Server ទទួលទិន្នន័យ)");
+        setMsg("សរុប $" + total.toFixed(2) + " (" + formatKHR(total) + ")\nមិនទាន់ភ្ជាប់ WEBHOOK_URL ទេ — ចម្លងវិក្កយបត្រខាងក្រោម:\n" + receiptText.replace(/\*/g, ""));
       }
     });
 
