@@ -12,11 +12,16 @@
     .card { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
     .name { font-weight: 700; font-size: 14px; }
     .price { color: #7c4d2b; margin: 4px 0 8px; font-weight: 600; }
-    button { width: 100%; border: 0; border-radius: 8px; padding: 8px; background: #3b2618; color: #fff; font-weight: 600; cursor: pointer; }
+    button { width: 100%; border: 0; border-radius: 8px; padding: 10px; background: #3b2618; color: #fff; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+    button:active { opacity: 0.85; }
     .cart { margin-top: 16px; background: #fff; border-radius: 12px; padding: 14px; }
-    .row { display: flex; justify-content: space-between; margin: 6px 0; font-size: 14px; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; font-size: 14px; gap: 8px; }
+    .qty-btns { display: flex; gap: 6px; width: auto; }
+    .qty-btns button { width: auto; padding: 4px 10px; }
     .total { font-weight: 700; border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; }
-    .clear { background: #c0392b; margin-top: 10px; }
+    .submit { background: #1e7e34; margin-top: 10px; }
+    .clear { background: #c0392b; margin-top: 8px; }
+    .msg { margin-top: 10px; font-size: 13px; color: #7c4d2b; min-height: 18px; }
   </style>
 </head>
 <body>
@@ -26,11 +31,16 @@
     <strong>វិក្កយបត្របណ្ដោះអាសន្ន</strong>
     <div id="items"></div>
     <div class="row total"><span>សរុប</span><span id="total">$0.00</span></div>
-    <button class="clear" onclick="clearCart()">សម្អាតការកុម្ម៉ង់</button>
+    <button class="submit" id="submit-btn">បញ្ជូនការកុម្ម៉ង់</button>
+    <button class="clear" id="clear-btn">សម្អាតការកុម្ម៉ង់</button>
+    <div class="msg" id="msg"></div>
   </div>
   <script>
-    const tg = window.Telegram?.WebApp;
-    if (tg) { tg.ready(); tg.expand(); }
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
 
     const products = [
       { id: 1, name: "ម៉ាត់ឆាដូងគ្រីម", price: 2.50 },
@@ -42,39 +52,128 @@
     ];
     const cart = {};
 
-    function renderMenu() {
-      const el = document.getElementById("menu");
-      el.innerHTML = products.map(p => `
-        <div class="card">
-          <div class="name">${p.name}</div>
-          <div class="price">$${p.price.toFixed(2)}</div>
-          <button onclick="addItem(${p.id})">+ បន្ថែម</button>
-        </div>
-      `).join("");
+    function setMsg(text) {
+      document.getElementById("msg").textContent = text;
     }
 
     function addItem(id) {
       cart[id] = (cart[id] || 0) + 1;
+      setMsg("");
+      renderCart();
+    }
+
+    function removeItem(id) {
+      if (!cart[id]) return;
+      cart[id] -= 1;
+      if (cart[id] <= 0) delete cart[id];
       renderCart();
     }
 
     function clearCart() {
-      for (const k in cart) delete cart[k];
+      for (const k of Object.keys(cart)) delete cart[k];
+      setMsg("បានសម្អាតការកុម្ម៉ង់");
       renderCart();
+    }
+
+    function renderMenu() {
+      const el = document.getElementById("menu");
+      el.innerHTML = "";
+      products.forEach(function (p) {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const name = document.createElement("div");
+        name.className = "name";
+        name.textContent = p.name;
+
+        const price = document.createElement("div");
+        price.className = "price";
+        price.textContent = "$" + p.price.toFixed(2);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "+ បន្ថែម";
+        btn.addEventListener("click", function () { addItem(p.id); });
+
+        card.appendChild(name);
+        card.appendChild(price);
+        card.appendChild(btn);
+        el.appendChild(card);
+      });
     }
 
     function renderCart() {
       const itemsEl = document.getElementById("items");
-      let total = 0, html = "";
-      for (const [id, qty] of Object.entries(cart)) {
-        const p = products.find(x => x.id === Number(id));
-        const sub = p.price * qty;
-        total += sub;
-        html += `<div class="row"><span>${p.name} × ${qty}</span><span>$${sub.toFixed(2)}</span></div>`;
+      itemsEl.innerHTML = "";
+      let total = 0;
+      const entries = Object.entries(cart);
+
+      if (entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "row";
+        empty.textContent = "មិនទាន់មានមុខទំនិញ";
+        itemsEl.appendChild(empty);
+      } else {
+        entries.forEach(function ([id, qty]) {
+          const p = products.find(function (x) { return x.id === Number(id); });
+          if (!p) return;
+          const sub = p.price * qty;
+          total += sub;
+
+          const row = document.createElement("div");
+          row.className = "row";
+
+          const label = document.createElement("span");
+          label.textContent = p.name + " × " + qty + " ($" + sub.toFixed(2) + ")";
+
+          const btns = document.createElement("div");
+          btns.className = "qty-btns";
+
+          const minus = document.createElement("button");
+          minus.type = "button";
+          minus.textContent = "-";
+          minus.addEventListener("click", function () { removeItem(p.id); });
+
+          const plus = document.createElement("button");
+          plus.type = "button";
+          plus.textContent = "+";
+          plus.addEventListener("click", function () { addItem(p.id); });
+
+          btns.appendChild(minus);
+          btns.appendChild(plus);
+          row.appendChild(label);
+          row.appendChild(btns);
+          itemsEl.appendChild(row);
+        });
       }
-      itemsEl.innerHTML = html || `<div class="row"><span>មិនទាន់មានមុខទំនិញ</span><span></span></div>`;
-      document.getElementById("total").textContent = `$${total.toFixed(2)}`;
+
+      document.getElementById("total").textContent = "$" + total.toFixed(2);
     }
+
+    document.getElementById("clear-btn").addEventListener("click", clearCart);
+    document.getElementById("submit-btn").addEventListener("click", function () {
+      const entries = Object.entries(cart);
+      if (entries.length === 0) {
+        setMsg("សូមជ្រើសរើសមុខទំនិញជាមុនសិន");
+        return;
+      }
+      const orderItems = entries.map(function ([id, qty]) {
+        const p = products.find(function (x) { return x.id === Number(id); });
+        return { id: p.id, name: p.name, qty: qty, price: p.price };
+      });
+      const total = orderItems.reduce(function (sum, item) { return sum + item.price * item.qty; }, 0);
+      const payload = JSON.stringify({ shop: "ឌីឡាយថ៍កាហ្វេ", items: orderItems, total: Number(total.toFixed(2)) });
+
+      if (tg && typeof tg.sendData === "function" && tg.initDataUnsafe && tg.initDataUnsafe.user) {
+        tg.sendData(payload);
+      } else {
+        setMsg("សរុប $" + total.toFixed(2) + " — (បើបើកតាម Direct Link ត្រូវមាន Bot Server ទទួលទិន្នន័យ)");
+      }
+    });
+
+    window.addEventListener("error", function (e) {
+      setMsg("Error: " + e.message);
+    });
 
     renderMenu();
     renderCart();
