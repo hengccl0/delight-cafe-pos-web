@@ -1,1 +1,83 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ឌីឡាយថ៍កាហ្វេ POS</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 16px; background: #f6f3ee; color: #222; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .card { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+    .name { font-weight: 700; font-size: 14px; }
+    .price { color: #7c4d2b; margin: 4px 0 8px; font-weight: 600; }
+    button { width: 100%; border: 0; border-radius: 8px; padding: 8px; background: #3b2618; color: #fff; font-weight: 600; cursor: pointer; }
+    .cart { margin-top: 16px; background: #fff; border-radius: 12px; padding: 14px; }
+    .row { display: flex; justify-content: space-between; margin: 6px 0; font-size: 14px; }
+    .total { font-weight: 700; border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; }
+    .clear { background: #c0392b; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>☕ ឌីឡាយថ៍កាហ្វេ — POS</h1>
+  <div class="grid" id="menu"></div>
+  <div class="cart">
+    <strong>វិក្កយបត្របណ្ដោះអាសន្ន</strong>
+    <div id="items"></div>
+    <div class="row total"><span>សរុប</span><span id="total">$0.00</span></div>
+    <button class="clear" onclick="clearCart()">សម្អាតការកុម្ម៉ង់</button>
+  </div>
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
 
+    const products = [
+      { id: 1, name: "ម៉ាត់ឆាដូងគ្រីម", price: 2.50 },
+      { id: 2, name: "ផាសិនគ្រីម", price: 2.25 },
+      { id: 3, name: "តែបៃតងគ្រីមពងមាន់", price: 2.50 },
+      { id: 4, name: "កាហ្វេគ្រីមអំបិល", price: 2.25 },
+      { id: 5, name: "តែម្លិះទឹកដោះគោ", price: 2.00 },
+      { id: 6, name: "នំឃុកឃី", price: 1.50 }
+    ];
+    const cart = {};
+
+    function renderMenu() {
+      const el = document.getElementById("menu");
+      el.innerHTML = products.map(p => `
+        <div class="card">
+          <div class="name">${p.name}</div>
+          <div class="price">$${p.price.toFixed(2)}</div>
+          <button onclick="addItem(${p.id})">+ បន្ថែម</button>
+        </div>
+      `).join("");
+    }
+
+    function addItem(id) {
+      cart[id] = (cart[id] || 0) + 1;
+      renderCart();
+    }
+
+    function clearCart() {
+      for (const k in cart) delete cart[k];
+      renderCart();
+    }
+
+    function renderCart() {
+      const itemsEl = document.getElementById("items");
+      let total = 0, html = "";
+      for (const [id, qty] of Object.entries(cart)) {
+        const p = products.find(x => x.id === Number(id));
+        const sub = p.price * qty;
+        total += sub;
+        html += `<div class="row"><span>${p.name} × ${qty}</span><span>$${sub.toFixed(2)}</span></div>`;
+      }
+      itemsEl.innerHTML = html || `<div class="row"><span>មិនទាន់មានមុខទំនិញ</span><span></span></div>`;
+      document.getElementById("total").textContent = `$${total.toFixed(2)}`;
+    }
+
+    renderMenu();
+    renderCart();
+  </script>
+</body>
+</html>
